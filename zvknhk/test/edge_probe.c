@@ -55,7 +55,7 @@ static void name(uint64_t *b, unsigned long r8, unsigned long avl,          \
         : [ovl]"=&r"(o_vl), [ovs]"=&r"(o_vs)                                \
         : [b]"r"(b), [r8]"r"(r8), [avl]"r"(avl), [vt]"r"(vt),               \
           [ivs]"r"(i_vs)                                                    \
-        : "t0", "t1", "memory", VCLOB);                                     \
+        : "t0", "t1", "memory", "vl", "vtype", VCLOB);                      \
     *vl = o_vl; *vs = o_vs;                                                 \
 }
 
@@ -107,6 +107,7 @@ static const struct pc cases[] = {
     /*17 */ {"m2 vl=VLMAX vd=v0",         k_v0,   0,  E64 | M2, -1, 0},
     /*18 */ {"mf2 vl=VLMAX vd=v0",        k_v0,   0,  E64 | MF2, -1, 0},
     /*19 */ {"m8 vd=v8 vl=16 (VLEN128)",  k_v8,   8,  E64 | M8, 16, 0},
+    /*20 */ {"m8 vl=1 (VLEN128)",         k_v0,   0,  E64 | M8, 1, 0},
 };
 
 int main(int argc, char **argv)
@@ -131,7 +132,9 @@ int main(int argc, char **argv)
     // expected groups, in units of 32 flat words
     int perm[64] = {0};
     if (vlenb == 16) {
-        perm[c->vd / 16] = 1;
+        // one fixed group: any nonzero vl selects it, vl=0 is a no-op
+        if (vl != 0)
+            perm[c->vd / 16] = 1;
     } else {
         for (unsigned long g = c->vstart / 32; g < vl / 32; ++g)
             perm[c->vd * per_reg / 32 + g] = 1;

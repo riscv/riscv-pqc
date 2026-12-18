@@ -118,8 +118,10 @@ function clause execute VKECCAK_VI(imm5, vd) = {
     if unsigned(vstart) % 32 != 0 then return Illegal_Instruction()
   };
 
+  // At VLEN=128 vd is a single element group, processed if vl is nonzero.
   let first_group = if small_vlen then 0 else ediv_int(unsigned(vstart), 32);
-  let group_count = if small_vlen then 1 else ediv_int(unsigned(vl), 32);
+  let group_count = if small_vlen then (if unsigned(vl) == 0 then 0 else 1)
+                    else ediv_int(unsigned(vl), 32);
   foreach (g from first_group to group_count - 1) {
     var state : keccak_state = vector_init(zeros());
     foreach (i from 0 to 24) {

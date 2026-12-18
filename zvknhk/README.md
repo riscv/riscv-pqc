@@ -154,7 +154,8 @@ What the patched simulator now implements:
 
 - `VLEN >= 256`: ordinary `LMUL` register groups with one permutation per
   active 32-word element group, selected by `vl` and `vstart`;
-- `VLEN=128`: one fixed group in `v0..v15` or `v16..v31`, independent of `vl`;
+- `VLEN=128`: one fixed group in `v0..v15` or `v16..v31`, permuted for any
+  nonzero `vl` and left untouched when `vl=0`;
 - `imm5=0` selects 24 rounds and `imm5=1` selects 12; other values are reserved;
 - `SEW != 64`, `vm=0`, misaligned groups and invalid `vl`/`vstart` are rejected;
 - the seven state-tail words in each active group are preserved.

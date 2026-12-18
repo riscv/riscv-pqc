@@ -43,7 +43,8 @@ directory; `make -C zvknhk/sail clean` removes them.
   accessors.
 - `tests/test_vkeccak.sail` checks both round counts, independent groups,
   state tails, restart at group boundaries, `vl=0`, reserved immediates,
-  `vill=1`, and the `VLEN=128` exception.
+  `vill=1`, and the `VLEN=128` exception with `vl=0` and nonzero `vl` at
+  `LMUL=1` and `LMUL=8`.
 
 The surrounding RISC-V model must supply vector state, the instruction and
 execute declarations, and `get_eg_elem`/`set_eg_elem` accessors using standard

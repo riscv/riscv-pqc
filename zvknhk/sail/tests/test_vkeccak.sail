@@ -121,19 +121,69 @@ function test_groups() -> unit = {
   assert(vregs[0] == 0x0000000000000000)
 }
 
-function test_vlen128() -> unit = {
+// One vkeccak.vi v16 at VLEN=128 with vstart=0. The group is permuted if and
+// only if vl is nonzero; its state tail and the v0 group never change.
+function test_vlen128_run(lmul_pow : int, len : bits(64)) -> unit = {
   VLEN = 128;
   SEW = 64;
-  test_lmul_pow = 0;
-  vl = zeros();
+  test_lmul_pow = lmul_pow;
+  vl = len;
   vstart = zeros();
   vregs = vector_init(zeros());
+  foreach (i from 25 to 31) {
+    vregs[32 + i] = 0xA5A5A5A500000000 + i
+  };
+
   assert(execute(VKECCAK_VI(0b00000, Vregidx(0b10000))) == Retire_Success());
-  assert(vregs[32] == 0xF1258F7940E1DDE7);
-  assert(vregs[0] == 0x0000000000000000);
+  if unsigned(len) != 0 then {
+    assert(vregs[32] == 0xF1258F7940E1DDE7, "nonzero vl did not permute");
+    assert(vregs[56] == 0xEAF1FF7B5CECA249, "nonzero vl did not permute")
+  } else {
+    foreach (i from 0 to 24) {
+      assert(vregs[32 + i] == 0x0000000000000000, "vl=0 updated vector state")
+    }
+  };
+  foreach (i from 25 to 31) {
+    assert(vregs[32 + i] == 0xA5A5A5A500000000 + i, "state tail changed")
+  };
+  foreach (i from 0 to 31) {
+    assert(vregs[i] == 0x0000000000000000, "v0 group changed")
+  };
+  assert(unsigned(vstart) == 0)
+}
+
+// With SEW=64 at VLEN=128, VLMAX is 2 at LMUL=1 and 16 at LMUL=8; every vl
+// below is one that vsetvli can produce for its LMUL.
+function test_vlen128() -> unit = {
+  // vl=0: no operation is performed and no vector register state is updated.
+  test_vlen128_run(0, 0x0000000000000000);
+  test_vlen128_run(3, 0x0000000000000000);
+
+  // Every nonzero vl selects the one fixed group, independent of LMUL: the
+  // smallest value, the vl=9 left by a split load, and VLMAX.
+  test_vlen128_run(0, 0x0000000000000001);
+  test_vlen128_run(0, 0x0000000000000002);
+  test_vlen128_run(3, 0x0000000000000001);
+  test_vlen128_run(3, 0x0000000000000009);
+  test_vlen128_run(3, 0x0000000000000010);
+
+  // A nonzero vstart is illegal, whatever the value of vl.
+  test_lmul_pow = 3;
+  vl = 0x0000000000000010;
+  vregs = vector_init(zeros());
+  vstart = 0x0000000000000001;
+  assert(execute(VKECCAK_VI(0b00000, Vregidx(0b10000))) == Illegal_Instruction());
+  assert(vstart == 0x0000000000000001);
   vstart = 0x0000000000000020;
   assert(execute(VKECCAK_VI(0b00000, Vregidx(0b10000))) == Illegal_Instruction());
-  assert(vstart == 0x0000000000000020)
+  assert(vstart == 0x0000000000000020);
+  vl = zeros();
+  vstart = 0x0000000000000001;
+  assert(execute(VKECCAK_VI(0b00000, Vregidx(0b10000))) == Illegal_Instruction());
+  assert(vstart == 0x0000000000000001);
+  foreach (i from 0 to 63) {
+    assert(vregs[i] == 0x0000000000000000, "illegal instruction changed state")
+  }
 }
 
 function test_group_legality() -> unit = {
@@ -236,7 +286,7 @@ function main() -> unit = {
   test_groups();
   print_endline("PASS: two independent element groups, restart and vl=0");
   test_vlen128();
-  print_endline("PASS: VLEN=128 fixed-group exception");
+  print_endline("PASS: VLEN=128 fixed group, vl=0 and nonzero vl");
   test_group_legality();
   print_endline("PASS: group size, alignment, vl and fractional LMUL")
 }

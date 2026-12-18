@@ -51,7 +51,7 @@ CSRC	= 	$(filter-out edge_probe.c,$(wildcard *.c))
 SSRC	= 	$(wildcard *.s *.S)
 OBJS	=	$(CSRC:.c=.o) $(SSRC:.s=.o)
 LDLIBS	=
-EDGE_CASES =	0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
+EDGE_CASES =	0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
 EDGE_BINS =	$(addprefix edge_probe,$(EDGE_CASES))
 
 run:	$(XBIN)

@@ -114,7 +114,8 @@ from `vstart/32` through `vl/32 - 1`. It leaves each group's seven state-tail
 words unchanged and resets `vstart` on completion. A `vl` of zero does no work.
 
 At `VLEN=128`, `vd` is the special fixed 16-register group (`v0` or `v16`).
-The instruction ignores `vl`; a nonzero `vstart` is illegal. The translator
+It is a single element group: the helper permutes it for any nonzero `vl` and
+does no work when `vl=0`. A nonzero `vstart` is illegal. The translator
 passes this mode in bit 8 of the helper's immediate argument, outside the
 architectural five-bit selector.
 

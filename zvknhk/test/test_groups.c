@@ -21,28 +21,71 @@ static const uint64_t zero24[25] = {
 static uint64_t words[64] __attribute__((aligned(64)));
 static void fill(void);
 
-static int test_fixed_v16(void)
+//  Every block below changes vl and vtype and uses vector registers behind
+//  the compiler's back, so all of that is declared. The list is not optional:
+//  with optimization GCC vectorizes the fill and check loops and keeps vector
+//  state live across an inlined block.
+#define V_CLOBBERS "memory", "vl", "vtype",                                 \
+    "v0",  "v1",  "v2",  "v3",  "v4",  "v5",  "v6",  "v7",                  \
+    "v8",  "v9",  "v10", "v11", "v12", "v13", "v14", "v15",                 \
+    "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23",                 \
+    "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31"
+
+//  vtype values: vlmul[2:0]=m8, vsew[5:3]=e64, vta is bit 6 and vma bit 7.
+#define E64_M8_TU_MU 0x1BUL
+#define E64_M8_TA_MA 0xDBUL
+
+//  Load the fixed group at v16, run vkeccak.vi v16 with vl=avl under the
+//  given vtype, and store the group back.
+static void run_fixed_v16(unsigned long avl, unsigned long vtype)
 {
     uint64_t *state = words + 32;
     uint64_t *hi = state + 16;
-    int fail = 0;
 
-    fill();
     __asm volatile (
         "vsetivli x0, 16, e64, m8, tu, mu\n"
         "vle64.v v16, 0(%[lo])\n"
         "vle64.v v24, 0(%[hi])\n"
+        "vsetvl x0, %[avl], %[vt]\n"
         ".insn r 0x77, 0x2, 0x53, x16, x18, x0\n"
+        "vsetivli x0, 16, e64, m8, tu, mu\n"
         "vse64.v v16, 0(%[lo])\n"
         "vse64.v v24, 0(%[hi])\n"
-        : : [lo]"r"(state), [hi]"r"(hi) : "memory");
-    for (int i = 0; i < 64; ++i) {
-        uint64_t expected = i < 32 ? ((i < 25) ? 0 :
-            0xA5A5000000000000ULL + i) :
-            ((i < 57) ? zero24[i - 32] : 0xA5A5000000000000ULL + i);
-        fail += words[i] != expected;
+        : : [lo]"r"(state), [hi]"r"(hi), [avl]"r"(avl), [vt]"r"(vtype)
+        : V_CLOBBERS);
+}
+
+static int test_fixed_v16(void)
+{
+    static const unsigned long nonzero[] = { 1, 9, 16 };
+    static const unsigned long policy[] = { E64_M8_TU_MU, E64_M8_TA_MA };
+    int fail = 0;
+
+    //  The group has no tail elements, so the result may not depend on vta.
+    for (unsigned p = 0; p < sizeof(policy) / sizeof(policy[0]); ++p) {
+
+        //  vl=0: no operation is performed, so nothing may change.
+        fill();
+        run_fixed_v16(0, policy[p]);
+        for (int i = 0; i < 64; ++i) {
+            uint64_t expected = (i % 32 < 25) ? 0 : 0xA5A5000000000000ULL + i;
+            fail += words[i] != expected;
+        }
+
+        //  Every nonzero vl selects the one fixed group, all 25 words of it.
+        for (unsigned n = 0; n < sizeof(nonzero) / sizeof(nonzero[0]); ++n) {
+            fill();
+            run_fixed_v16(nonzero[n], policy[p]);
+            for (int i = 0; i < 64; ++i) {
+                uint64_t expected = i < 32 ? ((i < 25) ? 0 :
+                    0xA5A5000000000000ULL + i) :
+                    ((i < 57) ? zero24[i - 32] : 0xA5A5000000000000ULL + i);
+                fail += words[i] != expected;
+            }
+        }
     }
-    printf("[%s]\tVLEN=128 fixed group at v16\n", fail ? "FAIL" : "PASS");
+    printf("[%s]\tVLEN=128 fixed group at v16, vl=0 and nonzero vl\n",
+           fail ? "FAIL" : "PASS");
     return fail;
 }
 
@@ -59,7 +102,7 @@ static void fill(void)
     "vle64.v v0, 0(%[buf])\n"                                      \
     ".insn r 0x77, 0x2, 0x53, x0, x18, x0\n"                    \
     "vse64.v v0, 0(%[buf])\n"                                      \
-    : : [buf]"r"(words) : "memory", "t0")
+    : : [buf]"r"(words) : V_CLOBBERS, "t0")
 
 static int test_min_lmul(void)
 {
@@ -103,7 +146,7 @@ static void run(unsigned start, int empty)
         "vsetvli x0, t0, e64, m8, tu, mu\n"
         "vse64.v v0, 0(%[buf])\n"
         : : [buf]"r"(words), [avl]"r"(avl), [start]"r"(vstart)
-        : "memory", "t0");
+        : V_CLOBBERS, "t0");
 }
 
 static void run_4096_m1(void)
@@ -114,7 +157,7 @@ static void run_4096_m1(void)
         "vle64.v v0, 0(%[buf])\n"
         ".insn r 0x77, 0x2, 0x53, x0, x18, x0\n"
         "vse64.v v0, 0(%[buf])\n"
-        : : [buf]"r"(words) : "memory", "t0");
+        : : [buf]"r"(words) : V_CLOBBERS, "t0");
 }
 
 static int check(int first_permuted, int second_permuted)
@@ -149,7 +192,7 @@ int test_groups(void)
         __asm volatile (
             "li t0, 96\n"
             "vsetvli %[vl], t0, e64, m8, tu, mu\n"
-            : [vl]"=r"(actual) : : "t0");
+            : [vl]"=r"(actual) : : "vl", "vtype", "t0");
         fail += actual != 64;
     }
     fill();

@@ -157,15 +157,22 @@ instruction-specific exception applies when, and only when, `VLEN=128`:
   these exceptions apply at any other `VLEN` or to any other instruction.
 - `vd` must be aligned to a 16-register boundary, i.e., `v0` or `v16`; other
   values of `vd` are reserved.
-- `vl` is not consulted: the instruction behaves as if `vl=32`, including when
-  `vl=0`, and the requirement that `vl` be a multiple of `EGS` does not apply.
+- `vd` is a single element group rather than a vector of element groups, so
+  `vl` does not count element groups: `vl` need not be a multiple of `EGS`,
+  and no value of `vl` is reserved. `vl` only determines whether the group is
+  processed. If `vl=0`, no operation is performed and no vector register
+  state is updated, as for any vector instruction when `vstart ≥ vl`. For
+  every nonzero `vl`, with `vstart=0`, the whole element group is processed:
+  all 25 state words are permuted, whatever the value of `vl`. The element
+  group fills the sixteen registers, so the destination has no tail elements
+  and `vta` does not affect it.
   Because this fixed group is not strip-mined and does not constrain `vl`, its
   `EGS` is not included when determining `EGSMAX` for the constraints on
   setting `vl`.
 - The permutation is not restartable: executing `vkeccak.vi` with a nonzero
-  `vstart` raises an illegal-instruction exception. Successful completion
-  resets `vstart` to zero, and the fixed-group update is atomic with respect
-  to traps.
+  `vstart` raises an illegal-instruction exception, whatever the value of
+  `vl`. Successful completion resets `vstart` to zero, and the fixed-group
+  update is atomic with respect to traps.
 - Element `e` of the group is held in element position `e mod 2` of register
   `vd + floor(e/2)`, exactly as the standard layout gives for `VLEN=128`.
   Elements 25 through 31 are the state tail and remain unchanged, and all
@@ -175,15 +182,20 @@ This fixed operand follows the _Scalar Element Group_ layout used by the
 Vector Cryptography extensions: `EMUL=ceil(EGW/VLEN)`, independent of `LMUL`.
 The ratified scalar group operands are sources (`vs2`) and span at most four
 registers; here `vd` is both source and destination, and `EMUL=16` exceeds the
-ordinary `EMUL≤8` limit.
+ordinary `EMUL≤8` limit. The role of `vl` follows the scalar destinations of
+the Vector extension: as for `vmv.s.x` and the vector reductions, `vl`
+determines only whether the destination is written, and nothing is written
+when `vl=0`.
 
 [NOTE]
 ====
 Software needs a separate `VLEN=128` path, selected for example by reading
 `vlenb`. With `e64,m8`, `VLMAX=16` at that VLEN, so loading the 25 live state
-words requires two vector loads. The fixed-group permutation then ignores
-`vl`. At `VLEN≥256`, software can load 25 words, set `vl=32` for one
-element group, permute, and restore `vl=25` to store the result.
+words requires two vector loads. The fixed-group permutation then needs no
+`vsetvli` of its own: any nonzero `vl`, such as the `vl=9` left by the second
+load, selects the group. At `VLEN≥256`, software can load 25 words, set
+`vl=32` for one element group, permute, and restore `vl=25` to store the
+result.
 ====
 
 `Zvknhk` defines the following instructions:
@@ -228,9 +240,9 @@ Encoding (Vector-Immediate)::
 Reserved Encodings::
 * `SEW` is any value other than 64
 * `imm5` is any value other than `0b00000` (24 rounds) or `0b00001` (12 rounds)
-* `vl` or `vstart` is not a multiple of `EGS=32` (at `VLEN=128` `vl` is not
-  consulted, and a nonzero `vstart` raises an illegal-instruction exception,
-  see <<zvknhk-vlen128>>)
+* `vl` or `vstart` is not a multiple of `EGS=32` (at `VLEN=128` no value of
+  `vl` is reserved, and a nonzero `vstart` raises an illegal-instruction
+  exception, see <<zvknhk-vlen128>>)
 * `vd` is not aligned to `LMUL` (at `VLEN=128`: `vd` is not `v0` or `v16`)
 * `vm=0`
 
@@ -256,6 +268,8 @@ Description::
 Except at `VLEN=128`, as specified in <<zvknhk-vlen128>>, the instruction
 applies the Keccak-_p_[1600] permutation independently to each element group
 `vstart/EGS` through `vl/EGS - 1` of the `vd` register group.
+At `VLEN=128` it applies the permutation to the single fixed element group,
+provided that `vl` is nonzero.
 Within each element group the 1600-bit Keccak state is held in elements 0
 through 24, and the result is written back to those same elements. Elements 25
 through 31 are not read by the permutation and remain unchanged. Every element

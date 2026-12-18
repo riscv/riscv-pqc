@@ -15,8 +15,8 @@
  * reference implementations cannot drift apart.
  *
  * The helper walks 32-word element groups from vstart to vl, except at
- * VLEN=128 where the instruction uses one fixed group and ignores vl.
- * Elements 25..31 in each group are preserved.
+ * VLEN=128 where vd is one fixed group: it is permuted if vl is nonzero and
+ * left untouched if vl=0. Elements 25..31 in each group are preserved.
  */
 
 #define KECCAK_ROL(data, amt)  (((data) << (amt)) | ((data) >> (64 - (amt))))
@@ -49,8 +49,9 @@ void HELPER(vkeccak_vi)(void *vd_vptr, CPURISCVState *env, uint32_t imm5)
         if (env->vstart != 0) {
             riscv_raise_exception(env, RISCV_EXCP_ILLEGAL_INST, GETPC());
         }
+        /* A single element group: any nonzero vl selects it. */
         first_group = 0;
-        group_count = 1;
+        group_count = env->vl != 0 ? 1 : 0;
     } else {
         if (env->vl % 32 != 0 || env->vstart % 32 != 0) {
             riscv_raise_exception(env, RISCV_EXCP_ILLEGAL_INST, GETPC());
