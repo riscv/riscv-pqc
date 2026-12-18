@@ -17,13 +17,25 @@
 //
 //  At VLEN>=256 the instruction uses ordinary LMUL groups. We use LMUL=8,
 //  vd=v0 and vl=32 for exactly one 2048-bit element group. At VLEN=128 it
-//  uses the fixed 16-register group and ignores vl.
+//  uses the fixed 16-register group, which any nonzero vl selects: the vl=9
+//  left by the second load is enough, and vl=0 would make it a no-op.
 //
 //  The surrounding vle64/vse64 move only the 25 active state words. At
 //  LMUL=8 the largest usable vl is VLMAX = 8*VLEN/64, which
 //  is >= 25 for VLEN >= 256 but only 16 at VLEN=128 -- so there the transfer
 //  is split in two: elements 0..15 into v0..v7, then 16..24 into v8..v12.
 //  Both halves stay inside the 16-register group that vd=v0 spans at VLEN=128.
+//
+//  The clobber list is not optional. Compiled with optimization and V in
+//  -march, the surrounding C is auto-vectorized, so vector state can be live
+//  across the block once it is inlined. vl and vtype are declared as well,
+//  because the compiler tracks them to elide redundant vsetvli. v0-v15 covers
+//  the widest group, the 16 registers of VLEN=128.
+
+#define VKECCAK_CLOBBERS                                            \
+    "memory", "vl", "vtype", "t0",                                  \
+    "v0", "v1", "v2",  "v3",  "v4",  "v5",  "v6",  "v7",            \
+    "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15"
 
 #define KECCAK_INSN(name, imm5)                                     \
 void name(void *state)                                              \
@@ -41,7 +53,7 @@ void name(void *state)                                              \
             "vse64.v v0, 0(%[s])\n"                                 \
             :                                                       \
             : [s]"r"(state)                                         \
-            : "memory", "t0"                                        \
+            : VKECCAK_CLOBBERS                                      \
         );                                                          \
     } else {                            /*  VLEN == 128  */         \
         void *hi = (void *) ((char *) state + 16 * 8);              \
@@ -57,7 +69,7 @@ void name(void *state)                                              \
             "vse64.v v8, 0(%[h])\n"                                 \
             :                                                       \
             : [s]"r"(state), [h]"r"(hi)                             \
-            : "memory"                                              \
+            : VKECCAK_CLOBBERS                                      \
         );                                                          \
     }                                                               \
 }

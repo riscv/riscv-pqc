@@ -9,7 +9,7 @@ mode=$1
 sim=$2
 pk=$3
 vlens=$4
-cases='0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19'
+cases='0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20'
 
 expectation() {
     n=$1
@@ -17,7 +17,7 @@ expectation() {
     case "$n" in
         0|8|14) echo legal ;;
         1|2|7|16) if [ "$v" -ge 256 ]; then echo legal; else echo illegal; fi ;;
-        5) if [ "$v" -eq 128 ]; then echo legal; else echo illegal; fi ;;
+        5|20) if [ "$v" -eq 128 ]; then echo legal; else echo illegal; fi ;;
         12) if [ "$v" -eq 128 ] || [ "$v" -ge 2048 ]; then echo legal; else echo illegal; fi ;;
         13) if [ "$v" -eq 128 ] || [ "$v" -ge 512 ]; then echo legal; else echo illegal; fi ;;
         17) if [ "$v" -eq 128 ] || [ "$v" -ge 1024 ]; then echo legal; else echo illegal; fi ;;
@@ -70,6 +70,6 @@ for vlen in $vlens; do
             failed=1
         fi
     done
-    echo "VLEN=$vlen edge cases: $passed/20 passed"
+    echo "VLEN=$vlen edge cases: $passed/21 passed"
 done
 exit "$failed"

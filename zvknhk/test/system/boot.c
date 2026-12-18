@@ -61,6 +61,13 @@ static u64 vlenb(void)
 //  Move all 32 elements of the group through v0 and run vkeccak.vi v0, imm5.
 //  At VLEN=128 the group is v0..v15 and VLMAX at LMUL=8 is only 16, so the
 //  transfer is split in two halves -- the same shape as ../keccak_insn.c.
+//  The clobbers declare the vector state the block changes, which the
+//  compiler may otherwise keep live across it.
+#define VKECCAK_CLOBBERS                                                \
+    "memory", "vl", "vtype", "t0",                                      \
+    "v0", "v1", "v2",  "v3",  "v4",  "v5",  "v6",  "v7",                \
+    "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15"
+
 #define RUN(imm5)                                                       \
 do {                                                                    \
     if (vlenb() >= 32) {                    /* VLEN >= 256 */           \
@@ -70,7 +77,7 @@ do {                                                                    \
             "vle64.v v0, 0(%[s])\n"                                     \
             ".insn r 0x77, 0x2, 0x53, x0, x18, " imm5 "\n"              \
             "vse64.v v0, 0(%[s])\n"                                     \
-            : : [s]"r"(buf) : "memory", "t0");                          \
+            : : [s]"r"(buf) : VKECCAK_CLOBBERS);                        \
     } else {                                /* VLEN == 128 */           \
         void *hi = (void *)((char *)buf + 16 * 8);                      \
         __asm volatile (                                                \
@@ -80,7 +87,7 @@ do {                                                                    \
             ".insn r 0x77, 0x2, 0x53, x0, x18, " imm5 "\n"              \
             "vse64.v v0, 0(%[s])\n"                                     \
             "vse64.v v8, 0(%[h])\n"                                     \
-            : : [s]"r"(buf), [h]"r"(hi) : "memory");                    \
+            : : [s]"r"(buf), [h]"r"(hi) : VKECCAK_CLOBBERS);            \
     }                                                                   \
 } while (0)
 

@@ -51,7 +51,8 @@ has to appear in the ISA string. The Makefile builds one from `VLEN`:
 ### VLEN configurations
 
 At `VLEN=128`, the instruction uses a fixed 16-register group (`v0` or
-`v16`) and ignores `vl`. At larger VLEN, `vd` is an ordinary `LMUL` register
+`v16`), which it permutes for any nonzero `vl` and leaves untouched when
+`vl=0`. At larger VLEN, `vd` is an ordinary `LMUL` register
 group; it must hold at least one 2048-bit element group. Larger register groups
 can hold several states, each processed independently.
 
@@ -85,12 +86,13 @@ VLEN=512 ok: 41 vectors
 ...
 ```
 
-The sweep also builds `edge_probe0` through `edge_probe19` from
+The sweep also builds `edge_probe0` through `edge_probe20` from
 `edge_probe.c` and runs each case in a separate process. `run_edge_cases.sh`
 checks the expected illegal-instruction exit and message, or the complete
 register image and reset `vstart` for legal cases. The cases cover reserved
 SEW, `vill`, `vm`, immediates and alignment; group width and restart rules;
-`vl=0`, `vstart>=vl`, state tails, and the fixed group at `VLEN=128`.
+`vl=0`, `vstart>=vl`, state tails, and the fixed group at `VLEN=128`, where
+`vl=0` must change nothing and `vl=1` must permute the group.
 At `VLEN=128` and `VLEN=4096`, `e64,mf2` may be supported or set `vill`, so
 case 18 accepts either result while checking the full state if it executes.
 The edge cases still run if the main vector sweep reports a failure; the target
@@ -101,17 +103,22 @@ first if needed.
 
 The binary is compiled for `rv64gcv_zvl128b` — the smallest supported `VLEN`,
 so that one binary is valid at every configuration — and the simulator is then
-told the actual `VLEN` at run time.
+told the actual `VLEN` at run time. The default build is unoptimized. Every
+inline assembly block declares the vector registers, `vl` and `vtype` it
+changes, so the suite also passes with `-O2` or `-O3` added to `CFLAGS`, where
+the compiler vectorizes the surrounding C.
 
 `keccak_insn.c` uses `vd=v0`, which is valid at every VLEN. At
 `VLEN>=256` it loads 25 state words with `vl=25`, sets `vl=32` for one active
 element group, then restores `vl=25` to store the result. At `VLEN=128`, the
-load and store split across `v0..v7` and `v8..v15`, and the permutation
-ignores `vl`. `test_groups.c` checks two independent states, restart at
-`vstart=32`, `vl=0`, and the minimum legal LMUL when `VLEN>=512`. It checks
-the fixed group at `v16` when `VLEN=128`. At `VLEN=512` it also checks that
-`vsetvl` with AVL=96 chooses `vl=64`, respecting `EGSMAX=32`. At `VLEN=4096`
-it checks two groups in one `LMUL=1` register.
+load and store split across `v0..v7` and `v8..v15`, and the permutation runs
+with the `vl=9` left by the second load, since any nonzero `vl` selects the
+fixed group. `test_groups.c` checks two independent states, restart at
+`vstart=32`, `vl=0`, and the minimum legal LMUL when `VLEN>=512`. When
+`VLEN=128` it checks the fixed group at `v16`: untouched with `vl=0`, and
+permuted with `vl` of 1, 9 and 16, under both tail policies. At `VLEN=512` it
+also checks that `vsetvl` with AVL=96 chooses `vl=64`, respecting
+`EGSMAX=32`. At `VLEN=4096` it checks two groups in one `LMUL=1` register.
 
 ##  What is tested
 
@@ -194,7 +201,8 @@ for each of the two defined values:
 All other values are reserved; these reference simulators reject them with an
 illegal-instruction exception, as they do
 `SEW != 64`, `vm=0`, misaligned `vl` or `vstart`, and an invalid `vd`
-alignment. At `VLEN=128`, nonzero `vstart` is illegal and `vl` is ignored.
+alignment. At `VLEN=128`, nonzero `vstart` is illegal, `vl=0` is a no-op, and
+every nonzero `vl` is accepted.
 
 `keccak_f1600()` uses `imm5 = 0` and `keccak_p1600_12()` uses `imm5 = 1`; both
 are covered by the vectors above.

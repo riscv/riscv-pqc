@@ -6,7 +6,8 @@
 // Zvknhk: vector-immediate multi-round Keccak-p[1600] permutation.
 //
 // Each 2048-bit element group contains a 1600-bit state and seven untouched
-// state-tail words. VLEN=128 uses the specification's fixed 16-register group.
+// state-tail words. VLEN=128 uses the specification's fixed 16-register group,
+// which is permuted if vl is nonzero and left untouched if vl=0.
 // imm5 is a selector in the vs2 field, not a literal round count.
 
 #define KECCAK_ROL(data, amt)  (((data) << (amt)) | ((data) >> (64 - (amt))))
@@ -73,8 +74,9 @@ const std::size_t roundCnt = (vkeccak_imm5 == 0) ? 24 : 12;
 const std::size_t rc_offset = 24 - roundCnt;
 
 // A group is 32 SEW=64 elements. elt() crosses vector-register boundaries.
+// At VLEN=128 vd is a single element group: any nonzero vl selects it.
 const reg_t first_group = fixed_group ? 0 : start / 32;
-const reg_t group_count = fixed_group ? 1 : vl / 32;
+const reg_t group_count = fixed_group ? (vl != 0 ? 1 : 0) : vl / 32;
 for (reg_t group = first_group; group < group_count; ++group) {
 const reg_t base = group * 32;
 #define VKECCAK_A(x, y) (P.VU.elt<uint64_t>(vd_num, base + (x) + 5 * (y)))
